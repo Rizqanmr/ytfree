@@ -28,6 +28,7 @@ class UrlInputPage extends StatefulWidget {
 
 class _UrlInputPageState extends State<UrlInputPage> {
   final TextEditingController _urlController = TextEditingController();
+  bool isLoop = false;
 
   @override
   Widget build(BuildContext context) {
@@ -56,7 +57,7 @@ class _UrlInputPageState extends State<UrlInputPage> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.ondemand_video,
+                      const Icon(Icons.ondemand_video,
                           color: Colors.redAccent, size: 64),
                       const SizedBox(height: 16),
                       Text(
@@ -86,6 +87,26 @@ class _UrlInputPageState extends State<UrlInputPage> {
                           prefixIcon: const Icon(Icons.link),
                         ),
                         keyboardType: TextInputType.url,
+                        onSubmitted: (_) => _handleSubmit(),
+                      ),
+                      const SizedBox(height: 16),
+                      Row(
+                        children: [
+                          Switch(
+                            value: isLoop,
+                            activeColor: Colors.redAccent,
+                            onChanged: (val) {
+                              setState(() {
+                                isLoop = val;
+                              });
+                            },
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            "Loop Video",
+                            style: Theme.of(context).textTheme.bodyMedium,
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 24),
                       SizedBox(
@@ -102,59 +123,7 @@ class _UrlInputPageState extends State<UrlInputPage> {
                               borderRadius: BorderRadius.circular(12),
                             ),
                           ),
-                          onPressed: () async {
-                            final url = _urlController.text;
-                            if (url.isEmpty) return;
-
-                            // Extract videoId from YouTube URL
-                            String? videoId;
-                            final uri = Uri.tryParse(url);
-                            if (uri != null) {
-                              if (uri.queryParameters.containsKey('v')) {
-                                videoId = uri.queryParameters['v'];
-                              } else if (uri.pathSegments.isNotEmpty) {
-                                // Handle youtu.be links
-                                if (uri.host.contains('youtu.be')) {
-                                  videoId = uri.pathSegments.first;
-                                }
-                              }
-                            }
-
-                            if (videoId != null && videoId.isNotEmpty) {
-                              final embedUrl =
-                                  'https://www.youtube-nocookie.com/embed/$videoId?playlist=$videoId&autoplay=1&iv_load_policy=3&loop=1&start=';
-
-                              if (kIsWeb) {
-                                if (await canLaunchUrl(Uri.parse(embedUrl))) {
-                                  _urlController.clear();
-                                  launchUrl(
-                                    Uri.parse(embedUrl),
-                                    webOnlyWindowName: '_blank',
-                                  );
-                                } else {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                        content:
-                                            Text("URL tidak valid: $embedUrl")),
-                                  );
-                                }
-                              } else {
-                                _urlController.clear();
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (context) =>
-                                        WebViewPage(url: embedUrl),
-                                  ),
-                                );
-                              }
-                            } else {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                    content: Text("Video ID tidak ditemukan!")),
-                              );
-                            }
-                          },
+                          onPressed: _handleSubmit,
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -174,5 +143,54 @@ class _UrlInputPageState extends State<UrlInputPage> {
         ),
       ),
     );
+  }
+
+  void _handleSubmit() async {
+    final url = _urlController.text;
+    if (url.isEmpty) return;
+
+    String? videoId;
+    final uri = Uri.tryParse(url);
+    if (uri != null) {
+      if (uri.queryParameters.containsKey('v')) {
+        videoId = uri.queryParameters['v'];
+      } else if (uri.pathSegments.isNotEmpty) {
+        if (uri.host.contains('youtu.be')) {
+          videoId = uri.pathSegments.first;
+        }
+      }
+    }
+
+    if (videoId != null && videoId.isNotEmpty) {
+      final embedUrl = (isLoop)
+          ? 'https://www.youtube.com/embed/$videoId?autoplay=1&loop=1&playlist=$videoId&iv_load_policy=3&start='
+          : 'https://www.youtube.com/embed/$videoId?autoplay=1&iv_load_policy=3&start=';
+
+      if (kIsWeb) {
+        if (await canLaunchUrl(Uri.parse(embedUrl))) {
+          _urlController.clear();
+          launchUrl(
+            Uri.parse(embedUrl),
+            webOnlyWindowName: '_blank',
+          );
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text("URL tidak valid: $embedUrl")),
+          );
+        }
+      } else {
+        _urlController.clear();
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => WebViewPage(url: embedUrl),
+          ),
+        );
+      }
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Video ID tidak ditemukan!")),
+      );
+    }
   }
 }
